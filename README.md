@@ -5,10 +5,10 @@
 
 | | |
 |---|---|
-| 版本 | `0.1.0`（**冻结**：做对齐本身不发布新版本，改动累积） |
+| 版本 | `0.2.0`（2026-12-25：**艾宾浩斯记忆遗忘曲线 / Ebbinghaus forgetting curve**）· [Release v0.2.0](https://github.com/1200073/dsh-memory/releases/tag/v0.2.0) |
 | 包名 | `@dsh-external/dsh-memory` |
 | 依据 | 真实 SDK（`@qoder-ai/qoder-agent-sdk@1.0.50`）**＋**本机 `qodercli` bundle 解码，不是文档推测 |
-| 测试 | **513 项全绿**（`npm test`，18 个套件）：unit 121 / integration 187（9 个主题套件）/ client 63 / memory-model 46 / update 27 / journal 20 / architecture 18 / memory-agent 18 / discovery 9（+1 skipped）/ resolveMeta 4 |
+| 测试 | **539 项全绿**（`npm test`，21 个套件）：unit 126 / integration 187（9 个主题套件）/ client 62 / memory-model 46 / update 27 / journal 20 / architecture 18 / memory-agent 18 / discovery 8（+2 skipped）/ resolveMeta 4 / budget 8 / transcript 5 / decay 10 |
 | 依赖 | 仅 `@deepseek-ai/schemastery`（真正的 `Config` schema，**不在公共 npm 上**）与 `picomatch`（排除规则；Qoder 自己也是这个库） |
 | 文档 | [代码结构与开发](docs/architecture.md)（模块放哪、怎么加东西、测试怎么跑）· [Qoder 记忆模型](docs/qoder-memory-model.md)（解出的原件）· [记忆层归属](docs/memory-layers.md)（哪些层归 harness）· [CHANGELOG](CHANGELOG.md)（开发流水与每条修复的反证） |
 
@@ -36,6 +36,42 @@
 - **索引 + 内容文件**：`MEMORY.md` 是索引（目录，不是正文），其余 `*.md` 是内容文件。
 - **状态词表照抄 Qoder**：整体生成 `saved | partial | no_change | skipped | failed`；
   消费 `success | partial | failed`；每文件 `loaded | missing | failed | truncated | jit_skipped`。
+
+### 1.1 记忆遗忘曲线（Ebbinghaus forgetting curve，0.2.0）
+
+**0.2.0 的核心是给注入上下文加入一条艾宾浩斯式记忆遗忘曲线。** 它作用于含
+`MEMORY.md` 的**索引型记忆根**，让“经常提到、最近回忆过”的记忆保留得更久，不再被反复
+注入的旧摘要挤占上下文。模型借用人脑的 **感觉记忆 / 短时记忆 / 长时记忆** 三档名字，并保留
+淡忘后的**模糊标题**作为最后线索：
+
+```text
+R = 2 ^ (-ageDays / halfLifeDays)
+halfLifeDays = min(maxHalfLifeDays, baseHalfLifeDays × mentionGrowth ^ mentions)
+ageDays = (now - max(file birthtime, lastMentionAt)) / 1 天
+```
+
+- **默认参数**（`$DSH_HOME/memory-decay.json` 的 `policy`）：`baseHalfLifeDays: 1`、
+  `mentionGrowth: 2.5`、`sensoryHours: 48`、`fadeBelow: 0.35`、`longTermMentions: 3`、
+  `maxHalfLifeDays: 3650`。初始半衰期 1 天；每提及一次 ×2.5：0 次 → 1 天、1 次 → 2.5 天、
+  2 次 → 6.25 天、3 次 → 15.6 天……；`pinned: true` 可让单条永不淡忘。
+- **一次提及**：成功的 `memory read / write / edit`；`memory search` 每命中一个目标文件每次
+  算一次（命中索引行并解析出目标时，计到目标文件）。**自动注入索引本身不算提及**。
+- **四档**：`R ≥ 0.35` 且年龄 ≤ 48 小时 = **感觉**；`R ≥ 0.35`、年龄 > 48 小时且提及 < 3
+  = **短时**；提及 ≥ 3 且 `R ≥ 0.35`（或 `pinned`）= **长时**；`R < 0.35` = **淡忘**。
+  长时不再被提也会继续衰减（`R` 跌破阈值即淡忘）。48 小时窗口仍受 `R ≥ 0.35` 前置门限制：
+  0 次提及的半衰期只有 1 天，约 36.35 小时就跌破阈值，不会强留到 48 小时；新写入算 1 次
+  提及（半衰期 2.5 天），可走满 48 小时。年龄起点用 `max(文件 birthtime, lastMentionAt)`，不用 mtime。
+- **注入形态**：感觉 / 短时 / 长时三档都保留**原索引整行**（标题 + 摘要 + 链接）；只有
+  **淡忘**降级为纯模糊标题 `- 标题`（去掉 ★、摘要、链接）。正文从未自动注入；磁盘上的
+  `MEMORY.md` 和内容文件永不被改写。
+- **模糊标题保底 + 可召回**：`memory search` 命中原 `MEMORY.md` 行时会解析该行的本地链接，
+  命中结果带 `resolvedPath`，显示成 `[index → archive/xxx.md]`；随后 `memory read` 可读全文。
+  搜索 / 读取计入提及，下一次投影可把它从淡忘拉回。
+- **只对索引型根生效**：同一目录内有被加载的 `MEMORY.md` 时，该根其余 `.md` 才按“不自动注入的
+  正文”处理；没有 `MEMORY.md` 的记忆根保持旧行为。显式 `consumption.files` 与 JIT 触发加载的
+  文件也保持原样（不裁剪、不丢弃）。
+- 状态 `$DSH_HOME/memory-decay.json` 保存 `version: 2`、`policy`、每条记忆的 `mentions` /
+  `lastMentionAt`（可加 `pinned: true`）；旧 v1 状态可原地读取，已有提及计数不丢。
 
 ## 2. 安装
 
@@ -279,6 +315,7 @@ $DSH_HOME/memory-off-sessions.json              会话级开关的「偏离」�
 
 `MEMORY.md` 是**索引**：它按行指向内容文件，正文不在里面。写入时会检查"约 25KB"与"单行超过约 200 字符"
 并**报告**（结果、日志与面板都会说），但**从不拒绝**——Qoder 也只在提示词里说。
+0.2.0 起，消费投影时索引型根按 §1.1 的遗忘曲线裁剪；淡忘条目只保留模糊标题，完整内容与磁盘索引不变。
 
 ### 6.3 发现管线
 
@@ -580,6 +617,10 @@ Qoder 的 `minSessions` 数的是它自己会话工件目录里、**修改时间
 - **日刊对 `list`/`read`/`search` 不可见**（§6.6）：刻意的取舍，不是遗漏。
 - **自更新只做快进**（§4.4）：工作树脏、本地分叉、detached HEAD、认证不上都**拒绝**而不是想办法成功；
   拉下来的宿主代码**要下次 `dsh web` 启动才生效**（harness 没有运行时重载），面板会明说这一点。
+- **遗忘曲线是工程近似，不是临床模型**：`R = 2^(-age/H)` 的默认常量是本插件可调的工程初值；
+  “感觉 / 短时 / 长时”借用人脑分层的名字，但按**显式提及**而非持续复述计，自动注入不算提及。
+- **淡忘的模糊标题多一次搜索**：faded 行在注入里没有链接；要全文先用 `memory search` 搜标题关键词，
+  再按命中的 `resolvedPath` 调 `memory read`。索引型根下未淡忘的条目仍是一行式摘要入口。
 
 ## 12. 开发
 
@@ -589,7 +630,7 @@ Qoder 的 `minSessions` 数的是它自己会话工件目录里、**修改时间
 - 常用命令：
 
 ```powershell
-npm test                 # 全部 513 项（一个套件一个进程）
+npm test                 # 全部 539 项（一个套件一个进程）
 npm run test:unit        # 只跑路径含 unit 的套件
 npm run test:integration # 只跑 integration-* 套件
 npm run preview          # 渲染面板预览到 tools/preview.html
@@ -604,5 +645,6 @@ npm run shots            # 重出 docs/images/ 下三张截图
 
 ## 13. 许可
 
-MIT。版本号由维护者决定：**第一个完成的版本才是 1.0**，当前 `0.1.0` 是冻结值
-（`test/discovery.test.mjs` 断言它，误改会让测试红）。
+MIT。版本号由维护者决定：**第一个完成的版本才是 1.0**。`0.1.0` 是第一个完成版本；
+当前发布版本是 `0.2.0`（艾宾浩斯记忆遗忘曲线；`test/discovery.test.mjs` 与 `package.json` /
+`CHANGELOG.md` 同步断言，误改会让测试红）。

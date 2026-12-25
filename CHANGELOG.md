@@ -3,12 +3,12 @@
 每一条记录都对应一个**发布版本**；逐轮开发过程不写在这里（那是提交与对话的事）。
 格式沿用 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-**版本冻结在 `0.1.0`。** 做对齐本身不会发布新版本：改动累积，直到用户明确要求升级。
-`test/discovery.test.mjs` 断言这个冻结值，误改会让测试红。升级是一次刻意的四处同步——
-本文件、`package.json`、`README.md` 与那条断言。
+**当前发布版本：`0.2.0`（2026-12-25）。** `0.1.0` 是第一个完成版本；`0.2.0` 引入
+**艾宾浩斯记忆遗忘曲线（Ebbinghaus forgetting curve）**。升级是一次刻意的四处同步——
+本文件、`package.json`（及 `package-lock.json`）、`README.md` 与 `test/discovery.test.mjs` 的断言。
 
 早先用过的「1.0.0」「1.1.0」以及过渡期 `0.2.0`–`0.4.0`，都是对未完成工作的**过早标号**；
-它们被折叠进下面这一个 `0.1.0`，而不是留成一段虚构的发布史。
+它们被折叠进下面这一个 `0.1.0`，从未发布。下面的 `0.2.0` 是 2026-12-25 的正式版本。
 
 > **路径口径**：本文件记录的是它写下那一刻的树。2026-10-16 的「项目结构重组」把
 > `test/preview.mjs`、`test/shots.mjs`、`test/png-probe.mjs`、`test/inspect-*.mjs`、
@@ -17,6 +17,64 @@
 > `test/integration.test.mjs` 拆成 `test/integration-*.test.mjs`；在那之前的条目里出现的旧路径
 > **没有逐个改写**（那会篡改历史），以当前树为准。测试总数同理：本篇写下的数字是当时的，
 > 当前以 `npm test` 打印的为准。
+
+---
+
+## [0.2.0] — 艾宾浩斯记忆遗忘曲线（Ebbinghaus forgetting curve，2026-12-25）
+
+**主题：把艾宾浩斯记忆遗忘曲线（Ebbinghaus forgetting curve）用于记忆消费投影。**
+在含 `MEMORY.md` 的索引型记忆根上，每条索引摘要不再只按“30 天 / 3 次”的硬阈值保留，
+而是按**现实时间 × 提及次数**的保留率衰减：越常被回忆，忘得越慢；不再被回忆，最后只剩
+一条**模糊标题**，但始终可以经 `memory search` 找回全文。
+
+### 新增
+
+**1. 艾宾浩斯遗忘曲线与四档记忆**
+
+- 保留率：`R = 2 ^ (-ageDays / halfLifeDays)`；`ageDays` 从
+  `max(文件 birthtime, lastMentionAt)` 起算（不用 mtime）；半衰期
+  `halfLifeDays = min(maxHalfLifeDays, baseHalfLifeDays × mentionGrowth ^ mentions)`。
+- 默认参数（状态文件 `$DSH_HOME/memory-decay.json` 的 `policy`）：
+  `baseHalfLifeDays: 1`、`mentionGrowth: 2.5`、`sensoryHours: 48`、`fadeBelow: 0.35`、
+  `longTermMentions: 3`、`maxHalfLifeDays: 3650`。初始半衰期 1 天，每提及一次半衰期 ×2.5
+  （0 → 1 天、1 → 2.5 天、2 → 6.25 天、3 → 15.6 天、4 → 39.1 天……）。
+- 阶段（三档 active 的注入形态相同，都是一行索引摘要；只有淡忘改变形态）：
+  - **感觉 sensory**：`R ≥ 0.35`、年龄 ≤ 48 小时、提及 < 3；
+  - **短时 short**：`R ≥ 0.35`、年龄 > 48 小时、提及 < 3；
+  - **长时 long**：提及 ≥ 3 且 `R ≥ 0.35`（或该条 `pinned: true`）；长期不再提也会衰减；
+  - **淡忘 faded**：`R < 0.35`。
+- **一次提及**：成功的 `memory read / write / edit`，以及 `memory search` 命中的目标文件；
+  自动注入索引不算提及。`pinned: true` 的记录永不淡忘。
+- **模糊标题保底**：淡忘条目的注入形态是 `- 标题`（去掉摘要、链接和开头的 ★/☆）；
+  **磁盘上的 `MEMORY.md` 与内容文件永不被改写**。感觉 / 短时 / 长时的条目保留原索引整行。
+- **可找回**：`memory search` 命中原 `MEMORY.md` 行时解析该行本地 markdown 链接，给命中附
+  `resolvedPath`，输出 `user:MEMORY.md:46 [index → archive/xxx.md] …`；随后 `memory read`
+  可读全文。搜索 / 读取计入提及，下一次投影可把记忆从淡忘拉回。
+- 状态：`$DSH_HOME/memory-decay.json` 升为 `version: 2`；保留 v1 已有 `records` / `mentions` /
+  `lastMentionAt`，不重置历史，旧文件可直接读取（policy 归一到 v2 默认）。
+
+**2. 索引型根才启用，避免破坏普通记忆库**
+
+- 仅当同一目录里有被加载的 `MEMORY.md` 时：其索引按遗忘曲线裁剪，同目录其它 `.md` 作为正文
+  不自动注入（需要 `memory search` + `memory read`）。没有 `MEMORY.md` 的记忆根维持旧行为。
+- 显式 `consumption.files` 与 JIT 触发加载的文件始终原样保留，不会因索引型裁剪被丢掉。
+- `lib/memory/memory-search.js` 新增 `resolveIndexTarget()`（安全 rooted `.md` 链接解析），
+  `formatSearchResult` 对索引命中附带目标路径；`lib/host/tools.js` 的搜索文件清单使用解析后
+  路径，并把索引解析到的目标计为一次提及。
+
+**3. 同时收录此前的 transcript 修复**
+
+- 合并 `fix/transcript-skip-memory-and-cap`：pass transcript 跳过本插件自注入的记忆块，并给
+  pass transcript 设上限；新增 `test/transcript.test.mjs` 5 项。
+
+### 验证
+
+- 新增 `test/decay.test.mjs` 10 项：半衰期与提及增长、四档阈值、感觉窗口 48 小时、pinned、
+  policy 回退、v1 状态迁移、提及计数、索引型根 / 无索引根 / 显式文件的行为、`resolveIndexTarget`
+  安全解析；`npm test` **21 个套件 / 539 项全绿**（discovery 2 项因无安装而跳过）。
+- 作者本地 424 篇记忆、同刻同状态实测（4 字符/token 插件估算，包含固定框架）：
+  旧 v1 规则 **34,780 字符 / 8,703 tokens** → v0.2.0 **10,913 字符 / 2,737 tokens**
+  （约 **-68.6%**；仅作者语料，不是对所有部署的承诺）。
 
 ---
 
