@@ -33,7 +33,7 @@ lib/client.js    浏览器半：设置面板 + 对话页的记忆按钮（一个
 |---|---|---|
 | `lib/core/` | 5 | 谁都能用的原语：`constants` `tokens` `fs` `paths` `update`（自更新的 git 管道） |
 | `lib/config/` | 5 | 配置词汇与它的写入路径：`config-rules` `scopes` `env` `config` `config-write` |
-| `lib/memory/` | 13 | 记忆领域：`memory-file` `memory-edit` `journal` `render` `memory-pass` `memory-prompt` `memory-search` `imports` `excludes` `jit` `transcript` `failure-pause` `commands-report` |
+| `lib/memory/` | 14 | 记忆领域：`memory-file` `memory-edit` `journal` `render` `memory-pass` `memory-prompt` `memory-search` `decay` `imports` `excludes` `jit` `transcript` `failure-pause` `commands-report` |
 | `lib/session/` | 3 | 谁在作用域内：`trust` `memory-switch` `project-scopes` |
 | `lib/pipeline/` | 7 | 两个半的编排：`memory-agent` `consumption-plan` `consumption` `generation` `dream` `dream-gate` `turn-trigger` |
 | `lib/host/` | 8 | harness 看到的面：`service` `tools` `routes` `commands` `consumption-seam` `config-route` `http` `update-surface` |
@@ -53,7 +53,7 @@ lib/client.js    浏览器半：设置面板 + 对话页的记忆按钮（一个
 | L1 | `config/config-rules` `config/scopes` `config/env` |
 | L2 | `config/config` `core/tokens` `core/fs` `core/paths` `core/update` `memory/memory-file` `memory/memory-edit` `memory/journal` |
 | L3 | `config/config-write` |
-| L4 | `memory/render` `memory/memory-pass` `memory/memory-prompt` `memory/memory-search` `memory/imports` `memory/excludes` `session/trust` `memory/jit` `memory/transcript` `memory/failure-pause` `session/memory-switch` `session/project-scopes` `memory/commands-report` |
+| L4 | `memory/render` `memory/memory-pass` `memory/memory-prompt` `memory/memory-search` `memory/decay` `memory/imports` `memory/excludes` `session/trust` `memory/jit` `memory/transcript` `memory/failure-pause` `session/memory-switch` `session/project-scopes` `memory/commands-report` |
 | L5 | `host/http` `host/update-surface` |
 | L6 | `pipeline/memory-agent` `pipeline/consumption-plan` `pipeline/dream-gate` |
 | L7 | `pipeline/consumption` `pipeline/generation` `pipeline/dream` |
@@ -156,7 +156,7 @@ npm run test:integration
 
 - **一个套件一个进程**。这不是风格问题：`DSH_HOME`、`DSH_MEMORY_DREAM`、被 patch 的
   `console.error` 都是进程级全局，合并跑会互相污染；runner 也不解析套件内部，只按**退出码**判成败。
-- `test/run.mjs` **递归**发现 `test/**/*.test.mjs`（18 个套件 / 513 项），逐个子进程执行，
+- `test/run.mjs` **递归**发现 `test/**/*.test.mjs`（21 个套件 / 539 项），逐个子进程执行，
   汇总各套件自己打印的计数；任一非零即失败。
 - `node test/*.test.mjs` 这类写法**跑不起来**（PowerShell 不给原生命令展开通配符；会展开的 shell 里
   node 只认第一个入口）。文档里凡是批量命令，先真跑一遍再写进去。
@@ -174,7 +174,7 @@ test/
   run.mjs                  runner
   *.test.mjs               套件：architecture / unit / client / discovery / resolve-meta /
                            journal / memory-agent / memory-model / update / budget /
-                           integration-*（10 个主题）
+                           decay / transcript / integration-*（9 个主题）
   support/                 公共助手：harness-env（定位 harness 与安装）、integration-harness（替身与夹具）
 tools/                     开发工具：preview / shots / png-probe / inspect-qodercli /
                            inspect-session / dump-qodercli-strings / composer
