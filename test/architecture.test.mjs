@@ -83,7 +83,7 @@ const LAYERS = [
   // it must ask the same question `apply()` asks, which means the real schema and the real rules.
   // A hand-rolled approximation here is what missed the `native` default (see `judgeConfig`).
   ['config/config-write.js'],
-  ['memory/render.js', 'memory/memory-pass.js', 'memory/memory-prompt.js', 'memory/memory-search.js', 'memory/imports.js', 'memory/excludes.js', 'session/trust.js', 'memory/jit.js', 'memory/transcript.js', 'memory/failure-pause.js', 'session/memory-switch.js', 'session/project-scopes.js', 'memory/commands-report.js'],
+  ['memory/render.js', 'memory/memory-pass.js', 'memory/memory-prompt.js', 'memory/memory-search.js', 'memory/decay.js', 'memory/imports.js', 'memory/excludes.js', 'session/trust.js', 'memory/jit.js', 'memory/transcript.js', 'memory/failure-pause.js', 'session/memory-switch.js', 'session/project-scopes.js', 'memory/commands-report.js'],
   ['host/http.js', 'host/update-surface.js'],
   // The three dream gates are pure policy over a clock, a root's recorded run and the harness's
   // session registries, so they sit under the pass that consumes them — and under a module that a

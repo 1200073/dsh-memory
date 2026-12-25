@@ -132,12 +132,11 @@ test('the plugin-manager display metadata agrees with the locale files', () => {
 })
 
 test('the manifest declares everything a release ships', () => {
-  // Frozen by explicit instruction: the working version is 0.1.0 and it does not
-  // move until the user asks for an upgrade. Continuous parity work accumulates
-  // under CHANGELOG "Unreleased" and does NOT become a release on its own.
-  // An upgrade is a deliberate act and touches four places together: this
-  // assertion, package.json, CHANGELOG (a new release section) and README.
-  assert.equal(pkg.version, '0.1.0', 'the version is frozen at 0.1.0 until the user asks to upgrade')
+  // 0.1.0 is the first completed version; 0.2.0 (2026-12-25) adds the
+  // Ebbinghaus forgetting curve. An upgrade deliberately touches the same
+  // places together: this assertion, package.json (and lock), CHANGELOG
+  // (a new release section) and README.
+  assert.equal(pkg.version, '0.2.0', 'the manifest, CHANGELOG and README must agree on the release version')
   assert.equal(pkg.private, true)
   assert.equal(pkg.icon, './icon.svg')
   assert.ok(pkg.exports['./package.json'], 'the manifest must export its own package.json')
